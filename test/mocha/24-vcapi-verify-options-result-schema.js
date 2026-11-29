@@ -1,5 +1,5 @@
 /*!
- * Copyright (c) 2022-2025 Digital Bazaar, Inc. All rights reserved.
+ * Copyright (c) 2022-2026 Digital Bazaar, Inc.
  */
 import * as helpers from './helpers.js';
 import * as vc from '@digitalbazaar/vc';
@@ -26,7 +26,8 @@ const {
   baseUrl,
   didAuthnCredentialTemplate,
   statusBitZeroVerificationResultSchema,
-  checksIncludeStatusVerificationResultSchema
+  checksIncludeStatusVerificationResultSchema,
+  presenterIsSubjectVerificationResultSchema
 } = mockData;
 
 const encodedList100KWith50KthRevoked =
@@ -895,4 +896,188 @@ describe('exchange with `verifyPresentationResultSchema` checking correct ' +
     should.exist(err);
     err.data?.name?.should.equal('ValidationError');
   });
+});
+
+describe('exchange with `verifyPresentationResultSchema` comparing the ' +
+  'presenter to each credential subject', () => {
+  let capabilityAgent;
+  let did;
+  let signer;
+  let suite;
+  let vcAboutPresenter;
+  let vcAboutOther;
+  let workflowId;
+  let workflowRootZcap;
+  beforeEach(async () => {
+    const keyPair = await Ed25519VerificationKey2020.from({
+      id: 'did:key:z6Mktpn6cXks1PBKLMgZH2VaahvCtBMF6K8eCa7HzrnuYLZv#' +
+        'z6Mktpn6cXks1PBKLMgZH2VaahvCtBMF6K8eCa7HzrnuYLZv',
+      controller: 'did:key:z6Mktpn6cXks1PBKLMgZH2VaahvCtBMF6K8eCa7HzrnuYLZv',
+      type: 'Ed25519VerificationKey2020',
+      publicKeyMultibase: 'z6Mktpn6cXks1PBKLMgZH2VaahvCtBMF6K8eCa7HzrnuYLZv',
+      privateKeyMultibase: 'zrv2rP9yjtz3YwCas9m6hnoPxmoqZV72xbCEuomXi4wwSS' +
+        '4ShekesADYiAMHoxoqfyBDKQowGMvYx9rp6QGJ7Qbk7Y4'
+    });
+    suite = new Ed25519Signature2020({key: keyPair});
+
+    ({did, signer} = await helpers.createDidProofSigner());
+
+    const deps = await helpers.provisionDependencies();
+    const {
+      workflowIssueZcap,
+      workflowCredentialStatusZcap,
+      workflowCreateChallengeZcap,
+      workflowVerifyPresentationZcap
+    } = deps;
+    ({capabilityAgent} = deps);
+
+    const zcaps = {
+      issue: workflowIssueZcap,
+      credentialStatus: workflowCredentialStatusZcap,
+      createChallenge: workflowCreateChallengeZcap,
+      verifyPresentation: workflowVerifyPresentationZcap
+    };
+    const credentialTemplates = [{
+      type: 'jsonata',
+      template: didAuthnCredentialTemplate
+    }];
+    const steps = {
+      didAuthn: {
+        createChallenge: true,
+        verifiablePresentationRequest: {
+          query: [{
+            type: 'DIDAuthentication',
+            acceptedMethods: [{method: 'key'}]
+          }, {
+            type: 'QueryByExample',
+            credentialQuery: [{
+              reason: 'We require a verifiable credential to pass this test',
+              example: {
+                '@context': ['https://www.w3.org/ns/credentials/v2']
+              }
+            }]
+          }],
+          domain: baseUrl
+        },
+        verifyPresentationResultSchema: {
+          type: 'JsonSchema',
+          jsonSchema: presenterIsSubjectVerificationResultSchema
+        }
+      }
+    };
+    const workflowConfig = await helpers.createWorkflowConfig({
+      capabilityAgent, zcaps, credentialTemplates, steps,
+      initialStep: 'didAuthn', oauth2: true
+    });
+    workflowId = workflowConfig.id;
+    workflowRootZcap = `urn:zcap:root:${encodeURIComponent(workflowId)}`;
+
+    const unsignedCredential = subjectId => ({
+      '@context': [
+        VC_V2_CONTEXT_URL,
+        'https://w3id.org/security/suites/ed25519-2020/v1'
+      ],
+      id: `urn:uuid:${uuid()}`,
+      type: ['VerifiableCredential', 'example:TestCredential'],
+      credentialSubject: {id: subjectId, 'example:test': 'foo'},
+      issuer: keyPair.controller
+    });
+    vcAboutPresenter = await vc.issue({
+      credential: unsignedCredential(did),
+      documentLoader: _documentLoader,
+      suite
+    });
+    vcAboutOther = await vc.issue({
+      credential: unsignedCredential(
+        'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK'),
+      documentLoader: _documentLoader,
+      suite
+    });
+  });
+
+  async function _createExchange() {
+    const {exchangeId} = await helpers.createCredentialOffer({
+      userId: 'urn:uuid:01cc3771-7c51-47ab-a3a3-6d34b47ae3c4',
+      credentialDefinition: mockData.credentialDefinition,
+      credentialId: `urn:uuid:${uuid()}`,
+      preAuthorized: true,
+      userPinRequired: false,
+      capabilityAgent,
+      workflowId,
+      workflowRootZcap
+    });
+    return exchangeId;
+  }
+
+  async function _present({verifiableCredential}) {
+    const exchangeId = await _createExchange();
+    const {verifiablePresentation} = await helpers.createDidAuthnVP({
+      domain: baseUrl,
+      challenge: exchangeId.slice(exchangeId.lastIndexOf('/') + 1),
+      did, signer, verifiableCredential
+    });
+    return httpClient.post(exchangeId, {agent, json: {verifiablePresentation}});
+  }
+
+  it('should pass when the credential subject is the presenter', async () => {
+    const response = await _present({verifiableCredential: vcAboutPresenter});
+    should.exist(response?.data?.verifiablePresentation);
+  });
+  it('should fail when the credential subject is not the presenter',
+    async () => {
+      let err;
+      try {
+        await _present({verifiableCredential: vcAboutOther});
+      } catch(error) {
+        err = error;
+      }
+      should.exist(err);
+      err.data.name.should.equal('ValidationError');
+    });
+  it('should fail when any credential subject is not the presenter',
+    async () => {
+      let err;
+      try {
+        await _present({
+          verifiableCredential: [vcAboutPresenter, vcAboutOther]
+        });
+      } catch(error) {
+        err = error;
+      }
+      should.exist(err);
+      err.data.name.should.equal('ValidationError');
+    });
+  it('should fail when the proof naming the subject is not verified',
+    async () => {
+      const exchangeId = await _createExchange();
+      const challenge = exchangeId.slice(exchangeId.lastIndexOf('/') + 1);
+
+      // a presentation the subject signed for a different challenge
+      const {verifiablePresentation: earlierPresentation} =
+        await helpers.createDidAuthnVP({
+          domain: baseUrl, challenge: 'a-different-challenge',
+          did, signer, verifiableCredential: vcAboutPresenter
+        });
+
+      // another party adds its own proof with the current challenge
+      const {signer: otherSigner} = await helpers.createDidProofSigner();
+      const verifiablePresentation = await vc.signPresentation({
+        presentation: earlierPresentation,
+        suite: new Ed25519Signature2020({signer: otherSigner}),
+        domain: baseUrl,
+        challenge,
+        documentLoader: _documentLoader
+      });
+      verifiablePresentation.proof.should.have.length(2);
+
+      let err;
+      try {
+        await httpClient.post(
+          exchangeId, {agent, json: {verifiablePresentation}});
+      } catch(error) {
+        err = error;
+      }
+      should.exist(err);
+      err.data.name.should.equal('ValidationError');
+    });
 });

@@ -703,6 +703,76 @@ mockData.statusBitZeroVerificationResultSchema = {
   }
 }
 
+// requires every credential subject `id` to equal the controller of the
+// verification method that signed the presentation
+mockData.presenterIsSubjectVerificationResultSchema = {
+  type: 'object',
+  required: ['presentationResult', 'credentialResults'],
+  additionalProperties: true,
+  properties: {
+    presentationResult: {
+      type: 'object',
+      required: ['results'],
+      additionalProperties: true,
+      properties: {
+        results: {
+          type: 'array',
+          minItems: 1,
+          items: {
+            type: 'object',
+            required: ['verified', 'verificationMethod'],
+            additionalProperties: true,
+            properties: {
+              // a proof that failed verification can still carry its
+              // `verificationMethod`, so require every proof to be verified
+              verified: {const: true},
+              verificationMethod: {
+                type: 'object',
+                required: ['controller'],
+                additionalProperties: true,
+                properties: {
+                  controller: {type: 'string'}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    credentialResults: {
+      type: 'array',
+      minItems: 1,
+      items: {
+        type: 'object',
+        required: ['credential'],
+        additionalProperties: true,
+        properties: {
+          credential: {
+            type: 'object',
+            required: ['credentialSubject'],
+            additionalProperties: true,
+            properties: {
+              credentialSubject: {
+                type: 'object',
+                required: ['id'],
+                additionalProperties: true,
+                properties: {
+                  id: {
+                    const: {
+                      $data: '/presentationResult/results/0/' +
+                        'verificationMethod/controller'
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
 mockData.checksIncludeStatusVerificationResultSchema = {
   type: 'object',
   required: ['checks'],
