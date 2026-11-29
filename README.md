@@ -239,6 +239,91 @@ exchange variables at runtime:
 }
 ```
 
+#### Comparing fields in verification results
+
+A `verifyPresentationResultSchema` can compare one field in the verification
+result to another with the JSON Schema `$data` keyword. The value of `$data`
+is a JSON pointer into the verification result.
+
+The following schema requires the `id` of every credential subject to equal
+the controller of the verification method that signed the presentation:
+
+```js
+"verifyPresentationResultSchema": {
+  "type": "JsonSchema",
+  "jsonSchema": {
+    "type": "object",
+    "required": ["presentationResult", "credentialResults"],
+    "properties": {
+      "presentationResult": {
+        "type": "object",
+        "required": ["results"],
+        "properties": {
+          "results": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["verified", "verificationMethod"],
+              "properties": {
+                "verified": {"const": true},
+                "verificationMethod": {
+                  "type": "object",
+                  "required": ["controller"],
+                  "properties": {"controller": {"type": "string"}}
+                }
+              }
+            }
+          }
+        }
+      },
+      "credentialResults": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "required": ["credential"],
+          "properties": {
+            "credential": {
+              "type": "object",
+              "required": ["credentialSubject"],
+              "properties": {
+                "credentialSubject": {
+                  "type": "object",
+                  "required": ["id"],
+                  "properties": {
+                    "id": {
+                      "const": {
+                        "$data": "/presentationResult/results/0/verificationMethod/controller"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+If a `$data` pointer resolves to no value, the keyword is skipped and the
+check passes. For this reason, the schema also requires the field that the
+pointer names.
+
+A presentation can carry more than one proof, and it verifies when any one of
+them verifies. A proof that failed verification still appears in `results`
+with its `verificationMethod`. The schema requires `verified` to be `true` for
+every entry in `results`, so a pointer to `results/0` cannot name the signer
+of a failed proof.
+
+The comparison is an exact string match. The pointer shown applies to
+presentations secured with a Data Integrity proof. The verification result has
+no `presentationResult` when the `proof` check does not run, so this schema
+rejects the presentation in that case.
+
 ### Issuer Instances
 
 `issuerInstances` allows a workflow to configure multiple issuers, each with

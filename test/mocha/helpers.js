@@ -494,8 +494,9 @@ export async function createDidAuthnVP({
   }
   const presentation = createPresentation({holder: did});
   if(verifiableCredential) {
-    // use v2 context if VC is v2
-    if(verifiableCredential['@context'].includes(
+    // use v2 context if VC is v2; `verifiableCredential` may be an array
+    const [firstCredential] = [].concat(verifiableCredential);
+    if(firstCredential['@context'].includes(
       'https://www.w3.org/ns/credentials/v2')) {
       presentation['@context'][0] = 'https://www.w3.org/ns/credentials/v2';
     }
