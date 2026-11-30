@@ -1,11 +1,14 @@
 /*!
- * Copyright (c) 2022-2025 Digital Bazaar, Inc. All rights reserved.
+ * Copyright (c) 2022-2026 Digital Bazaar, Inc.
  */
 import * as helpers from './helpers.js';
 import {poll, pollers, push} from '@bedrock/notify';
 import {agent} from '@bedrock/https-agent';
+import {documentLoader} from '@bedrock/jsonld-document-loader';
+import {Ed25519Signature2020} from '@digitalbazaar/ed25519-signature-2020';
 import {httpClient} from '@digitalbazaar/http-client';
 import {mockData} from './mock.data.js';
+import {signPresentation} from '@digitalbazaar/vc';
 import {randomUUID as uuid} from 'node:crypto';
 
 const {
@@ -136,6 +139,60 @@ describe('exchange w/ VC-API delivery + DID authn', () => {
     // ensure VC ID matches
     should.exist(vc.id);
     vc.id.should.equal(credentialId);
+  });
+
+  it('should reject a VP when any of its proofs is not verified', async () => {
+    const credentialId = `urn:uuid:${uuid()}`;
+    const {exchangeId} = await helpers.createCredentialOffer({
+      userId: 'urn:uuid:01cc3771-7c51-47ab-a3a3-6d34b47ae3c4',
+      credentialDefinition: mockData.credentialDefinition,
+      credentialId,
+      preAuthorized: true,
+      userPinRequired: false,
+      capabilityAgent,
+      workflowId,
+      workflowRootZcap
+    });
+    const challenge = exchangeId.slice(exchangeId.lastIndexOf('/') + 1);
+
+    // a DID Authn VP signed by another party for a different challenge;
+    // its proof will not verify against this exchange's challenge
+    const {verifiablePresentation: earlierPresentation} =
+      await helpers.createDidAuthnVP({
+        domain: baseUrl, challenge: 'a-different-challenge'
+      });
+
+    // the presenter adds its own proof with this exchange's challenge
+    const {signer} = await helpers.createDidProofSigner();
+    const verifiablePresentation = await signPresentation({
+      presentation: earlierPresentation,
+      suite: new Ed25519Signature2020({signer}),
+      domain: baseUrl,
+      challenge,
+      documentLoader
+    });
+    verifiablePresentation.proof.should.have.length(2);
+
+    let err;
+    try {
+      await httpClient.post(
+        exchangeId, {agent, json: {verifiablePresentation}});
+    } catch(e) {
+      err = e;
+    }
+    // the verifier reports this like any other verification failure
+    should.exist(err);
+    err.status.should.equal(400);
+    err.data.name.should.equal('DataError');
+    err.data.details.verified.should.equal(false);
+    err.data.details.error.name.should.equal('VerificationError');
+    err.data.details.presentationResult.verified.should.equal(false);
+
+    // exchange must not record a result or complete
+    const {exchange} = await helpers.getExchange(
+      {id: exchangeId, capabilityAgent});
+    exchange.state.should.not.equal('complete');
+    should.not.exist(exchange.variables?.results?.didAuthn);
   });
 
   it('should pass when sending VP in second call', async () => {
