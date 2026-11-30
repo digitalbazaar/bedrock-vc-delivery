@@ -1091,27 +1091,28 @@ describe('`presenterIsSubjectVerificationResultSchema`', () => {
   const validate = compile({
     schema: presenterIsSubjectVerificationResultSchema
   });
-  function _result({proofResults}) {
+  function _result({verified = true, controller}) {
     return {
-      verified: true,
-      presentationResult: {verified: true, results: proofResults},
+      verified,
+      presentationResult: {
+        verified,
+        results: [{verified, verificationMethod: {controller}}]
+      },
       credentialResults: [{credential: {credentialSubject: {id: subject}}}]
     };
   }
 
-  it('should pass when the verified proof names the subject', () => {
-    const {valid} = validate(_result({proofResults: [
-      {verified: true, verificationMethod: {controller: subject}}
-    ]}));
+  it('should pass when the presenter is the subject', () => {
+    const {valid} = validate(_result({controller: subject}));
     valid.should.equal(true);
   });
-  it('should fail when an unverified proof names the subject', () => {
-    // a verifier older than `@bedrock/vc-verifier@24.4.1` reports a
-    // presentation as verified when any one of its proofs verifies
-    const {valid} = validate(_result({proofResults: [
-      {verified: false, verificationMethod: {controller: subject}},
-      {verified: true, verificationMethod: {controller: other}}
-    ]}));
+  it('should fail when the presenter is not the subject', () => {
+    const {valid} = validate(_result({controller: other}));
+    valid.should.equal(false);
+  });
+  it('should fail when the result is not verified', () => {
+    const {valid} = validate(
+      _result({verified: false, controller: subject}));
     valid.should.equal(false);
   });
 });

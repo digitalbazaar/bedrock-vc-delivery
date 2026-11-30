@@ -253,8 +253,9 @@ the controller of the verification method that signed the presentation:
   "type": "JsonSchema",
   "jsonSchema": {
     "type": "object",
-    "required": ["presentationResult", "credentialResults"],
+    "required": ["verified", "presentationResult", "credentialResults"],
     "properties": {
+      "verified": {"const": true},
       "presentationResult": {
         "type": "object",
         "required": ["results"],
@@ -264,9 +265,8 @@ the controller of the verification method that signed the presentation:
             "minItems": 1,
             "items": {
               "type": "object",
-              "required": ["verified", "verificationMethod"],
+              "required": ["verificationMethod"],
               "properties": {
-                "verified": {"const": true},
                 "verificationMethod": {
                   "type": "object",
                   "required": ["controller"],
@@ -313,12 +313,9 @@ If a `$data` pointer resolves to no value, the keyword is skipped and the
 check passes. For this reason, the schema also requires the field that the
 pointer names.
 
-A presentation can carry more than one proof. With `@bedrock/vc-verifier`
-24.4.1 or later, verification fails when any of its Data Integrity proofs
-fails, and the exchange rejects the presentation. The schema still requires
-`verified` to be `true` for every entry in `results`, so a pointer to
-`results/0` cannot name the signer of a failed proof, even with an earlier
-verifier.
+With `@bedrock/vc-verifier` 24.4.1 or later, `verified` is `true` only when
+every proof on the presentation verified, so `results/0` names the signer of
+a verified proof.
 
 The comparison is an exact string match. The pointer shown applies to
 presentations secured with a Data Integrity proof. The verification result has

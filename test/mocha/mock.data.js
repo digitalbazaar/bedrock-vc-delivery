@@ -707,9 +707,12 @@ mockData.statusBitZeroVerificationResultSchema = {
 // verification method that signed the presentation
 mockData.presenterIsSubjectVerificationResultSchema = {
   type: 'object',
-  required: ['presentationResult', 'credentialResults'],
+  required: ['verified', 'presentationResult', 'credentialResults'],
   additionalProperties: true,
   properties: {
+    // with `@bedrock/vc-verifier@24.4.1` or later, `verified` is `true` only
+    // when every proof on the presentation verified
+    verified: {const: true},
     presentationResult: {
       type: 'object',
       required: ['results'],
@@ -720,12 +723,9 @@ mockData.presenterIsSubjectVerificationResultSchema = {
           minItems: 1,
           items: {
             type: 'object',
-            required: ['verified', 'verificationMethod'],
+            required: ['verificationMethod'],
             additionalProperties: true,
             properties: {
-              // a proof that failed verification can still carry its
-              // `verificationMethod`, so require every proof to be verified
-              verified: {const: true},
               verificationMethod: {
                 type: 'object',
                 required: ['controller'],
