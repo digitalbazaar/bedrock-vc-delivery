@@ -313,11 +313,12 @@ If a `$data` pointer resolves to no value, the keyword is skipped and the
 check passes. For this reason, the schema also requires the field that the
 pointer names.
 
-A presentation can carry more than one proof, and it verifies when any one of
-them verifies. A proof that failed verification still appears in `results`
-with its `verificationMethod`. The schema requires `verified` to be `true` for
-every entry in `results`, so a pointer to `results/0` cannot name the signer
-of a failed proof.
+A presentation can carry more than one proof. With `@bedrock/vc-verifier`
+24.4.1 or later, verification fails when any of its Data Integrity proofs
+fails, and the exchange rejects the presentation. The schema still requires
+`verified` to be `true` for every entry in `results`, so a pointer to
+`results/0` cannot name the signer of a failed proof, even with an earlier
+verifier.
 
 The comparison is an exact string match. The pointer shown applies to
 presentations secured with a Data Integrity proof. The verification result has

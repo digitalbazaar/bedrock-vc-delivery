@@ -5,6 +5,7 @@ import * as helpers from './helpers.js';
 import * as vc from '@digitalbazaar/vc';
 import {agent} from '@bedrock/https-agent';
 import {documentLoader as brDocLoader} from '@bedrock/jsonld-document-loader';
+import {compile} from '@bedrock/validation';
 import {Ed25519Signature2020} from '@digitalbazaar/ed25519-signature-2020';
 import {
   Ed25519VerificationKey2020
@@ -1077,7 +1078,40 @@ describe('exchange with `verifyPresentationResultSchema` comparing the ' +
       } catch(error) {
         err = error;
       }
+      // the verifier rejects a presentation with an unverified proof, so the
+      // exchange fails before `verifyPresentationResultSchema` is checked
       should.exist(err);
-      err.data.name.should.equal('ValidationError');
+      err.data.name.should.equal('DataError');
     });
+});
+
+describe('`presenterIsSubjectVerificationResultSchema`', () => {
+  const subject = 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK';
+  const other = 'did:key:z6MktLgcn9DxnSPCSXLopAnWTyPhyGpHbovsJfg5h9v6X2xF';
+  const validate = compile({
+    schema: presenterIsSubjectVerificationResultSchema
+  });
+  function _result({proofResults}) {
+    return {
+      verified: true,
+      presentationResult: {verified: true, results: proofResults},
+      credentialResults: [{credential: {credentialSubject: {id: subject}}}]
+    };
+  }
+
+  it('should pass when the verified proof names the subject', () => {
+    const {valid} = validate(_result({proofResults: [
+      {verified: true, verificationMethod: {controller: subject}}
+    ]}));
+    valid.should.equal(true);
+  });
+  it('should fail when an unverified proof names the subject', () => {
+    // a verifier older than `@bedrock/vc-verifier@24.4.1` reports a
+    // presentation as verified when any one of its proofs verifies
+    const {valid} = validate(_result({proofResults: [
+      {verified: false, verificationMethod: {controller: subject}},
+      {verified: true, verificationMethod: {controller: other}}
+    ]}));
+    valid.should.equal(false);
+  });
 });
