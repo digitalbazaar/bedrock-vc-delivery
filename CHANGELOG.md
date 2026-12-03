@@ -1,5 +1,10 @@
 # bedrock-vc-delivery ChangeLog
 
+## 7.22.0 - 2026-12-dd
+
+### Changed
+- Use `@bedrock/service-core@12`.
+
 ## 7.21.1 - 2026-11-19
 
 ### Fixed
