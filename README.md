@@ -318,9 +318,19 @@ every proof on the presentation verified, so `results/0` names the signer of
 a verified proof.
 
 The comparison is an exact string match. The pointer shown applies to
-presentations secured with a Data Integrity proof. The verification result has
-no `presentationResult` when the `proof` check does not run, so this schema
-rejects the presentation in that case.
+presentations secured with a Data Integrity proof and to VC-JWT presentations.
+The verification result has no `presentationResult` when the `proof` check does
+not run, so this schema rejects the presentation in that case.
+
+For a VC-JWT credential, `credentialResults` holds the credential from the `vc`
+claim. A subject given only in the JWT `sub` claim is not copied into
+`credentialSubject.id`, so the schema rejects the presentation. The credential
+must also carry the subject in `vc.credentialSubject.id`.
+
+A `presentationSchema` can make the same comparison against the presentation
+`holder` with `{"const": {"$data": "/holder"}}`. For a VC-JWT presentation,
+verification fails when the `iss` claim does not match the signing key, so
+`holder` names the signer.
 
 ### Issuer Instances
 
