@@ -229,6 +229,10 @@ describe('DC-API presentation', () => {
         authorizationRequest.nonce.should.be.a('string');
         authorizationRequest.client_metadata
           .vp_formats.should.include.keys(['mso_mdoc']);
+        // OID4VP 1.0+ format metadata
+        should.exist(authorizationRequest.client_metadata.vp_formats_supported);
+        authorizationRequest.client_metadata
+          .vp_formats_supported.should.include.keys(['mso_mdoc']);
         // ensure DCQL is set
         should.exist(authorizationRequest.dcql_query);
 
