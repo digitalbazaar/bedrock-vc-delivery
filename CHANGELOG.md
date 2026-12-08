@@ -1,5 +1,13 @@
 # bedrock-vc-delivery ChangeLog
 
+## 7.22.0 - 2026-12-dd
+
+### Added
+- Add OID4VP 1.0 `vp_formats_supported.mso_mdoc` when an mdoc is requested.
+
+### Fixed
+- Require a signed authorization request for `x509_hash`.
+
 ## 7.21.1 - 2026-11-19
 
 ### Fixed
