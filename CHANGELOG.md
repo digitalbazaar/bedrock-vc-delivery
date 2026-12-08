@@ -2,6 +2,9 @@
 
 ## 7.22.0 - 2026-12-dd
 
+### Changed
+- Require `@digitalbazaar/oid4-client@^5.16.1`.
+
 ### Added
 - Add OID4VP 1.0 `vp_formats_supported.mso_mdoc` when an mdoc is requested.
 
