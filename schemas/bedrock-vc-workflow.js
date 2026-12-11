@@ -937,7 +937,9 @@ export function openIdTokenBody() {
   return {
     title: 'OpenID Token Request',
     type: 'object',
-    additionalProperties: false,
+    // RFC 6749 3.2: the authorization server MUST ignore unrecognized
+    // request parameters
+    additionalProperties: true,
     required: ['grant_type'],
     properties: {
       grant_type: {
@@ -948,6 +950,23 @@ export function openIdTokenBody() {
       },
       // expressed as JSON, must be parsed elsewhere
       authorization_details: {
+        type: 'string'
+      },
+      // known parameters that are accepted but not presently used
+      // RFC 8707 resource indicator; may be repeated, which parses as an array
+      resource: {
+        anyOf: [{
+          type: 'string'
+        }, {
+          type: 'array',
+          items: {type: 'string'}
+        }]
+      },
+      client_id: {
+        type: 'string'
+      },
+      // OID4VCI transaction code
+      tx_code: {
         type: 'string'
       },
       // FIXME: there is no implementation for using these fields yet:

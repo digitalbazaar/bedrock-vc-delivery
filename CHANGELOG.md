@@ -1,5 +1,12 @@
 # bedrock-vc-delivery ChangeLog
 
+## 7.22.1 - 2026-mm-dd
+
+### Fixed
+- Ignore unrecognized parameters in OID4VCI token requests (RFC 6749 3.2)
+  instead of rejecting them, e.g., RFC 8707 `resource`, `client_id`, and
+  `tx_code`.
+
 ## 7.22.0 - 2026-12-08
 
 ### Added

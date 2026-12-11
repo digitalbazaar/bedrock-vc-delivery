@@ -113,6 +113,53 @@ describe('exchange w/OID4VCI delivery', () => {
     }
   });
 
+  it('should ignore unrecognized token request params', async () => {
+    // pre-authorized flow, issuer-initiated
+    const credentialId = `urn:uuid:${uuid()}`;
+    const {offerUrl} = await helpers.createCredentialOffer({
+      // local target user
+      userId: 'urn:uuid:01cc3771-7c51-47ab-a3a3-6d34b47ae3c4',
+      credentialDefinition: mockData.credentialDefinition,
+      credentialId,
+      preAuthorized: true,
+      userPinRequired: false,
+      capabilityAgent,
+      workflowId,
+      workflowRootZcap
+    });
+    const offer = parseCredentialOfferUrl({url: offerUrl});
+    const preAuthorizedCode = offer.grants[
+      'urn:ietf:params:oauth:grant-type:pre-authorized_code'][
+      'pre-authorized_code'];
+
+    // RFC 6749 3.2: unrecognized params MUST be ignored; also include
+    // known-but-unused params such as RFC 8707 `resource` (repeated)
+    const body = new URLSearchParams();
+    body.append(
+      'grant_type', 'urn:ietf:params:oauth:grant-type:pre-authorized_code');
+    body.append('pre-authorized_code', preAuthorizedCode);
+    body.append('resource', offer.credential_issuer);
+    body.append('resource', 'https://other.example');
+    body.append('client_id', 'did:example:client');
+    body.append('unknown_param', 'ignored');
+
+    let err;
+    let result;
+    try {
+      result = await httpClient.post(
+        `${offer.credential_issuer}/openid/token`, {
+          agent,
+          body,
+          headers: {accept: 'application/json'}
+        });
+    } catch(e) {
+      err = e;
+    }
+    should.not.exist(err, err?.data ? JSON.stringify(err.data) : undefined);
+    should.exist(result?.data?.access_token);
+    result.data.token_type.should.equal('bearer');
+  });
+
   it('should pass w/ legacy "credentials" in offer', async () => {
     // pre-authorized flow, issuer-initiated
     const credentialId = `urn:uuid:${uuid()}`;
