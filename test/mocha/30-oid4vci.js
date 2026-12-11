@@ -113,6 +113,115 @@ describe('exchange w/OID4VCI delivery', () => {
     }
   });
 
+  describe('token endpoint OAuth 2.0 error responses', () => {
+    const PRE_AUTH_GRANT_TYPE =
+      'urn:ietf:params:oauth:grant-type:pre-authorized_code';
+    let offer;
+    let preAuthorizedCode;
+    beforeEach(async () => {
+      const {offerUrl} = await helpers.createCredentialOffer({
+        // local target user
+        userId: 'urn:uuid:01cc3771-7c51-47ab-a3a3-6d34b47ae3c4',
+        credentialDefinition: mockData.credentialDefinition,
+        credentialId: `urn:uuid:${uuid()}`,
+        preAuthorized: true,
+        userPinRequired: false,
+        capabilityAgent,
+        workflowId,
+        workflowRootZcap
+      });
+      offer = parseCredentialOfferUrl({url: offerUrl});
+      preAuthorizedCode = offer.grants[PRE_AUTH_GRANT_TYPE][
+        'pre-authorized_code'];
+    });
+
+    async function postToken(params) {
+      try {
+        const response = await httpClient.post(
+          `${offer.credential_issuer}/openid/token`, {
+            agent,
+            body: new URLSearchParams(params),
+            headers: {accept: 'application/json'}
+          });
+        return {status: response.status, data: response.data};
+      } catch(error) {
+        return {status: error.status, data: error.data};
+      }
+    }
+
+    function assertOAuth2Error({result, error}) {
+      result.status.should.equal(400, JSON.stringify(result.data));
+      should.exist(result.data);
+      result.data.error.should.equal(error);
+      result.data.error_description.should.be.a('string');
+    }
+
+    it('should return "unsupported_grant_type"', async () => {
+      const result = await postToken({grant_type: 'authorization_code'});
+      assertOAuth2Error({result, error: 'unsupported_grant_type'});
+    });
+
+    it('should return "invalid_grant" for a wrong code', async () => {
+      // same length as the expected code
+      const wrongCode = preAuthorizedCode.slice(0, -1) +
+        (preAuthorizedCode.endsWith('a') ? 'b' : 'a');
+      const result = await postToken({
+        grant_type: PRE_AUTH_GRANT_TYPE,
+        'pre-authorized_code': wrongCode
+      });
+      assertOAuth2Error({result, error: 'invalid_grant'});
+    });
+
+    it('should return "invalid_grant" for a wrong length code', async () => {
+      const result = await postToken({
+        grant_type: PRE_AUTH_GRANT_TYPE,
+        'pre-authorized_code': 'short'
+      });
+      assertOAuth2Error({result, error: 'invalid_grant'});
+    });
+
+    it('should return "invalid_request" for a missing code', async () => {
+      const result = await postToken({grant_type: PRE_AUTH_GRANT_TYPE});
+      assertOAuth2Error({result, error: 'invalid_request'});
+    });
+
+    it('should return "invalid_request" for a missing grant type', async () => {
+      const result = await postToken({
+        'pre-authorized_code': preAuthorizedCode
+      });
+      assertOAuth2Error({result, error: 'invalid_request'});
+    });
+
+    it('should return "invalid_request" for malformed ' +
+      '"authorization_details"', async () => {
+      const result = await postToken({
+        grant_type: PRE_AUTH_GRANT_TYPE,
+        'pre-authorized_code': preAuthorizedCode,
+        authorization_details: '{not json'
+      });
+      assertOAuth2Error({result, error: 'invalid_request'});
+    });
+
+    it('should return "invalid_authorization_details" for invalid ' +
+      '"authorization_details"', async () => {
+      const result = await postToken({
+        grant_type: PRE_AUTH_GRANT_TYPE,
+        'pre-authorized_code': preAuthorizedCode,
+        authorization_details: JSON.stringify([{type: 'unknown'}])
+      });
+      assertOAuth2Error({result, error: 'invalid_authorization_details'});
+    });
+
+    it('should still issue a token for a valid request', async () => {
+      const result = await postToken({
+        grant_type: PRE_AUTH_GRANT_TYPE,
+        'pre-authorized_code': preAuthorizedCode
+      });
+      result.status.should.equal(200, JSON.stringify(result.data));
+      should.exist(result.data.access_token);
+    });
+  });
+
   it('should pass w/ legacy "credentials" in offer', async () => {
     // pre-authorized flow, issuer-initiated
     const credentialId = `urn:uuid:${uuid()}`;
