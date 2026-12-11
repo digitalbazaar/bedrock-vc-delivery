@@ -1,5 +1,15 @@
 # bedrock-vc-delivery ChangeLog
 
+## 7.22.1 - 2026-mm-dd
+
+### Fixed
+- Return RFC 6749 5.2 OAuth 2.0 error responses (HTTP 400 with
+  `unsupported_grant_type`, `invalid_grant`, `invalid_request` or, per
+  RFC 9396, `invalid_authorization_details`) from the OID4VCI token endpoint
+  instead of HTTP 500 errors or validation errors. This includes requests
+  with a missing or wrong-length `pre-authorized_code` and malformed
+  `authorization_details`.
+
 ## 7.22.0 - 2026-12-08
 
 ### Added
